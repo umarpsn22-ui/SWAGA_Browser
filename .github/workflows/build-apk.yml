@@ -40,6 +40,7 @@ on:
       - "patches/minimal-chrome-start-page.py"
       - "patches/fix-bottom-bar-new-tab.py"
       - "patches/chrome-start-actions.py"
+      - "patches/gemini-ai-chat-ui.py"
 
 permissions:
   contents: read
@@ -189,6 +190,9 @@ jobs:
 
       - name: Repair Swaga AI Markdown rendering
         run: python3 patches/ai-markdown-renderer.py android-project
+
+      - name: Apply Gemini-inspired AI chat layout
+        run: python3 patches/gemini-ai-chat-ui.py android-project
 
       - name: Remove baked-in background from hero animation
         run: |
