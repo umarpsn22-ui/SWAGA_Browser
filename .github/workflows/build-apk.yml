@@ -43,6 +43,7 @@ on:
       - "patches/gemini-ai-chat-ui.py"
       - "patches/privacy-vault-wallpapers-*.part"
       - "patches/WallpaperCropDialog.kt"
+      - "patches/ghost-history-transparency.py"
 
 permissions:
   contents: read
@@ -204,6 +205,7 @@ jobs:
           base64 --decode /tmp/privacy-vault-wallpapers.gz.b64 | gzip -dc > patches/privacy-vault-wallpapers.py
           python3 -m py_compile patches/privacy-vault-wallpapers.py
           python3 patches/privacy-vault-wallpapers.py android-project
+          python3 patches/ghost-history-transparency.py android-project
 
       - name: Redesign wallpaper crop editor
         run: cp patches/WallpaperCropDialog.kt android-project/app/src/main/java/app/swaga/browser/ui/WallpaperCropDialog.kt
