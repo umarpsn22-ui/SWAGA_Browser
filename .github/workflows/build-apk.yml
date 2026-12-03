@@ -217,7 +217,7 @@ jobs:
           name: SwagaBrowser-source-snapshot
           path: android-project/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
       - name: Set up Java
         uses: actions/setup-java@v5
