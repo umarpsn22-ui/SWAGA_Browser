@@ -51,6 +51,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       HAS_RELEASE_SIGNING: ${{ secrets.SWAGA_KEYSTORE_BASE64 != '' }}
     steps:
@@ -270,7 +271,7 @@ jobs:
           SWAGA_KEYSTORE_PASSWORD: ${{ secrets.SWAGA_KEYSTORE_PASSWORD }}
           SWAGA_KEY_ALIAS: ${{ secrets.SWAGA_KEY_ALIAS }}
           SWAGA_KEY_PASSWORD: ${{ secrets.SWAGA_KEY_PASSWORD }}
-        run: gradle --no-daemon assembleRelease
+        run: timeout 40m gradle --no-daemon --console=plain --stacktrace assembleRelease
 
       - name: Compile debug APK only (release key not configured)
         if: env.HAS_RELEASE_SIGNING != 'true'
