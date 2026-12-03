@@ -42,6 +42,7 @@ on:
       - "patches/chrome-start-actions.py"
       - "patches/gemini-ai-chat-ui.py"
       - "patches/privacy-vault-wallpapers-*.part"
+      - "patches/WallpaperCropDialog.kt"
 
 permissions:
   contents: read
@@ -204,6 +205,9 @@ jobs:
           python3 -m py_compile patches/privacy-vault-wallpapers.py
           python3 patches/privacy-vault-wallpapers.py android-project
 
+      - name: Redesign wallpaper crop editor
+        run: cp patches/WallpaperCropDialog.kt android-project/app/src/main/java/app/swaga/browser/ui/WallpaperCropDialog.kt
+
       - name: Remove baked-in background from hero animation
         run: |
           sudo apt-get update -qq
@@ -278,7 +282,7 @@ jobs:
           APK="$(find android-project/app/build/outputs/apk -name "*.apk" -type f | head -n1)"
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           rm -rf /tmp/apk && mkdir /tmp/apk && unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
-          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper OrehMascot GhostReactionVideo CatEntryOverlay WallpaperCropDialog; do
+          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper PasswordVault PasswordVaultSheet SwagaVideoWallpaper OrehMascot GhostReactionVideo CatEntryOverlay WallpaperCropDialog; do
             if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "OK   dex contains $sym"; else echo "MISSING $sym"; exit 1; fi
           done
           for sym in SwagaSearchWidget SwagaLinksWidget SwagaPrivacyWidget SwagaDownloadsWidget SwagaAiWidget SwagaRecentTabsWidget; do if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Home-screen widget remains: $sym"; exit 1; fi; done
