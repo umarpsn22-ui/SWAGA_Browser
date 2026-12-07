@@ -44,6 +44,7 @@ on:
       - "patches/privacy-vault-wallpapers-*.part"
       - "patches/WallpaperCropDialog.kt"
       - "patches/ghost-history-transparency.py"
+      - "patches/user-request-wallpaper-and-remove-vault.py"
 
 permissions:
   contents: read
@@ -287,6 +288,9 @@ jobs:
         run: gradle --no-daemon assembleDebug
 
       # Proves the new code really ended up in the APK (not only in the sources).
+      - name: Remove password vault and improve wallpaper editor
+        run: python3 patches/user-request-wallpaper-and-remove-vault.py android-project
+
       - name: Verify APK contents
         run: |
           set -euo pipefail
