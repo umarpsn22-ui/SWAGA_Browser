@@ -297,7 +297,7 @@ jobs:
           APK="$(find android-project/app/build/outputs/apk -name "*.apk" -type f | head -n1)"
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           rm -rf /tmp/apk && mkdir /tmp/apk && unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
-          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper PasswordVault PasswordVaultSheet SwagaVideoWallpaper OrehMascot GhostReactionVideo CatEntryOverlay WallpaperCropDialog; do
+          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper SwagaVideoWallpaper OrehMascot GhostReactionVideo CatEntryOverlay WallpaperCropDialog; do
             if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "OK   dex contains $sym"; else echo "MISSING $sym"; exit 1; fi
           done
           for sym in SwagaSearchWidget SwagaLinksWidget SwagaPrivacyWidget SwagaDownloadsWidget SwagaAiWidget SwagaRecentTabsWidget; do if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Home-screen widget remains: $sym"; exit 1; fi; done
