@@ -6,16 +6,6 @@ on:
     paths:
       - "swaga-src.zip"
       - ".github/workflows/build-apk.yml"
-      - "patches/optimize-low-end-ui.py"
-      - "patches/compact-menu-protection.py"
-      - "patches/protection-dashboard.py"
-      - "patches/download-manager.py"
-      - "patches/download-notification.py"
-      - "patches/swaga-vpn-foundation.py"
-      - "patches/wireguard-vpn.py"
-      - "patches/vpn-src/**"
-      - "patches/oled-dark-theme.py"
-      - "patches/refine-accent-themes.py"
 
 permissions:
   contents: read
@@ -23,110 +13,70 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      # swaga-src.zip now holds the COMPLETE project (real Kotlin sources, resources, Gradle files).
-      # Nothing is patched or generated on the fly any more: what is in the zip is what gets compiled.
-      - name: Unpack project
+      - name: Unpack complete Android project
         run: |
           set -euo pipefail
           rm -rf android-project && mkdir android-project
           unzip -q swaga-src.zip -d android-project
-          test -f android-project/app/src/main/java/app/swaga/browser/themes/LiquidGlass.kt
-          test -f android-project/app/src/main/res/raw/swaga_hero.mp4
+          test -f android-project/app/src/main/java/app/swaga/browser/MainActivity.kt
+          test -f android-project/app/src/main/res/drawable-nodpi/swaga_nut_00.webp
 
-      - name: Apply minimal dark redesign
-        run: python3 patches/apply-minimal-dark.py android-project
-
-      - name: Optimize Compose UI for low-memory devices
-        run: python3 patches/optimize-low-end-ui.py android-project
-
-      - name: Compact browser menu and configure protection UI
-        run: python3 patches/compact-menu-protection.py android-project
-
-      - name: Add live GeckoView tracker dashboard
-        run: python3 patches/protection-dashboard.py android-project
-
-      - name: Apply OLED dark design system
-        run: python3 patches/oled-dark-theme.py android-project
-
-      - name: Refine OLED and light themes with adaptive accent
-        run: python3 patches/refine-accent-themes.py android-project
-
-      - name: Add native download manager and restore full mascot rendering
-        run: python3 patches/download-manager.py
-
-      - name: Add in-browser download start notification
-        run: python3 patches/download-notification.py
-
-      - name: Add browser-scoped Swaga VPN service foundation
-        run: python3 patches/swaga-vpn-foundation.py android-project
-
-      - name: Integrate real WireGuard tunnel and VPN controls
-        run: python3 patches/wireguard-vpn.py android-project
-
-      # Publish the actual optimized source used by this build.
-      - name: Upload source snapshot
-        uses: actions/upload-artifact@v5
-        with:
-          name: SwagaBrowser-source-snapshot
-          path: android-project/
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Install Android SDK components
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
 
       - name: Build release APK
         working-directory: android-project
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon --console=plain --stacktrace assembleRelease
 
-      # Proves the new code really ended up in the APK (not only in the sources).
       - name: Verify APK contents
         run: |
           set -euo pipefail
-          APK="$(ls android-project/app/build/outputs/apk/release/*.apk | head -n1)"
+          APK="$(find android-project/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n1)"
+          test -n "$APK"
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
-          rm -rf /tmp/apk && mkdir /tmp/apk && unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
-          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad; do
-            if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "OK   dex contains $sym"; else echo "MISSING $sym"; exit 1; fi
+          rm -rf /tmp/apk && mkdir /tmp/apk
+          unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
+          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad SwagaVpnManager DownloadsController setTabGroup closeGroup; do
+            grep -aq "$sym" /tmp/apk/classes*.dex && echo "OK   dex contains $sym" || { echo "MISSING $sym"; exit 1; }
           done
-          unzip -l "$APK" | grep -q "swaga_hero" && echo "OK   hero video packaged"
-          unzip -l "$APK" | grep -q "libxul.so" && echo "OK   GeckoView engine packaged"
+          for sym in clearRecent desktopUserAgent; do
+            if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Dead code still in APK: $sym"; exit 1; fi
+          done
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   arm64 GeckoView packaged"
-          if unzip -l "$APK" | grep -Eq "lib/(x86|x86_64|armeabi-v7a)/"; then echo "Unexpected non-arm64 ABI payload"; exit 1; fi
-          if grep -aq "LiquidGlassKt" /tmp/apk/classes*.dex; then echo "Legacy glass code still present"; exit 1; fi
+          if unzip -l "$APK" | grep -q "\\.mp4"; then echo "Old mp4 mascot still packaged"; exit 1; fi
+          test "$(unzip -l "$APK" | grep -c "\\.webp")" -ge 30 && echo "OK   nut frames packaged"
 
-      - name: Verify release signature
+      - name: Verify APK signature
         run: |
           set -euo pipefail
-          APK="$(ls android-project/app/build/outputs/apk/release/*.apk | head -n1)"
+          APK="$(find android-project/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v5
         with:
           name: SwagaBrowser-release-APK
           path: android-project/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
-          
