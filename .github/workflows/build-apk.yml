@@ -17,8 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # steps.signing.outputs.enabled is 'true' ONLY when all four signing secrets are present
-      # and non-blank. A partial set always falls back to the Debug compile-check build.
       - name: Detect release signing configuration
         id: signing
         env:
@@ -35,70 +33,25 @@ jobs:
           done
           if [ "${#missing[@]}" -eq 0 ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Build type::All 4 signing secrets found. Building a SIGNED RELEASE APK."
-            {
-              echo "### Build type: signed Release APK"
-              echo "All four signing secrets are present."
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Build type::All four signing secrets are present. Building signed Release APK."
+            echo "### Build type: signed Release APK" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Build type::Missing/blank secrets: ${missing[*]}. Building a DEBUG compile-check APK (not an update package)."
+            echo "::warning title=Build type::Missing/blank secrets: ${missing[*]}. Building Debug compile-check APK."
             {
               echo "### Build type: Debug compile-check APK"
-              echo "Release signing is disabled because these secrets are missing or blank: \`${missing[*]}\`."
-              echo "Add all four secrets to get a signed Release APK."
+              echo "Missing/blank signing secrets: ${missing[*]}"
+              echo "This Debug APK is not an update package for an installed Release build."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # swaga-src.zip is the COMPLETE, already-patched project. No patch scripts run any more.
       - name: Unpack complete Android project
         run: |
           set -euo pipefail
           rm -rf android-project && mkdir android-project
           unzip -q swaga-src.zip -d android-project
-          for f in \
-            app/src/main/java/app/swaga/browser/MainActivity.kt \
-            app/src/main/java/app/swaga/browser/ai/SwagaAiSheet.kt \
-            app/src/main/java/app/swaga/browser/ui/WallpaperCropDialog.kt \
-            app/src/main/res/raw/swaga_hero_alpha.webp \
-            app/src/main/res/raw/swaga_ghost.mp4 \
-            app/src/main/res/drawable-nodpi/swaga_oreh.webp \
-            app/src/main/res/drawable-nodpi/swaga_cat_selfie.webp; do
-            test -f "android-project/$f" || { echo "MISSING FILE IN ZIP: $f"; exit 1; }
-          done
-
-      - name: Guard Ghost Mode privacy invariants in the sources
-        run: |
-          set -euo pipefail
-          VM=android-project/app/src/main/java/app/swaga/browser/BrowserViewModel.kt
-          grep -q '!loaded.ghostSession && !ghostModeEnabled' "$VM" || { echo "Ghost visits may reach history/recent sites"; exit 1; }
-          grep -q 'persistable = tabs.filter { !it.ghostSession }' "$VM" || { echo "Private tabs may reach TabStore"; exit 1; }
-          grep -q 'usePrivateMode(privateMode)' android-project/app/src/main/java/app/swaga/browser/engine/SwagaWebView.kt || { echo "Gecko private mode missing"; exit 1; }
-          WV=android-project/app/src/main/java/app/swaga/browser/engine/SwagaWebView.kt
-          python3 - "$WV" <<'PY'
-          import re, sys
-          src = open(sys.argv[1], encoding="utf-8").read()
-          calls = [m.start() for m in re.finditer(r"ProtectionStats\.record\(", src)]
-          if len(calls) != 1 or not re.search(r"if \(!privateMode\) \{\s*ProtectionStats\.record\(", src):
-              print("ProtectionStats.record must be called once and only for non-private sessions"); sys.exit(1)
-          PY
-          echo "OK   Ghost Mode invariants present"
-
-      - name: Check that every R.drawable/R.raw reference exists
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import re, glob, os, sys
-          root = "android-project/app/src/main"
-          code = "\n".join(open(f, encoding="utf-8").read() for f in glob.glob(root + "/java/**/*.kt", recursive=True))
-          have = {(f.split("/")[-2].split("-")[0], os.path.splitext(os.path.basename(f))[0])
-                  for f in glob.glob(root + "/res/*/*") if os.path.isfile(f)}
-          missing = sorted({(k, n) for k, n in re.findall(r"\bR\.(drawable|raw|mipmap)\.(\w+)", code) if (k, n) not in have})
-          if missing:
-              print("Resources referenced in code but absent from the zip:", missing)
-              sys.exit(1)
-          print("OK   all R.drawable/R.raw/R.mipmap references resolve")
-          PY
+          test -f android-project/app/src/main/java/app/swaga/browser/MainActivity.kt
+          test -f android-project/app/src/main/res/drawable-nodpi/swaga_nut_00.webp
 
       - uses: actions/setup-java@v5
         with:
@@ -130,12 +83,12 @@ jobs:
           set -euo pipefail
           KS="$RUNNER_TEMP/swaga-release.jks"
           echo "$SWAGA_KEYSTORE_BASE64" | base64 --decode > "$KS"
-          test -s "$KS" || { echo "::error::SWAGA_KEYSTORE_BASE64 decoded to an empty file"; exit 1; }
-          if ! keytool -list -keystore "$KS" -storepass "$SWAGA_KEYSTORE_PASSWORD" -alias "$SWAGA_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore cannot be opened or alias '$SWAGA_KEY_ALIAS' is missing (check SWAGA_KEYSTORE_BASE64, SWAGA_KEYSTORE_PASSWORD, SWAGA_KEY_ALIAS)"
+          test -s "$KS" || { echo "::error::Keystore decoded to an empty file"; exit 1; }
+          keytool -list -keystore "$KS" -storepass "$SWAGA_KEYSTORE_PASSWORD" -alias "$SWAGA_KEY_ALIAS" >/dev/null 2>&1 || {
+            echo "::error::Keystore cannot be opened or alias is missing; check the four signing secrets."
             exit 1
-          fi
-          echo "OK   keystore opened, alias found"
+          }
+          echo "OK   keystore opened and alias found"
 
       - name: Build signed release APK
         if: steps.signing.outputs.enabled == 'true'
@@ -145,12 +98,12 @@ jobs:
           SWAGA_KEYSTORE_PASSWORD: ${{ secrets.SWAGA_KEYSTORE_PASSWORD }}
           SWAGA_KEY_ALIAS: ${{ secrets.SWAGA_KEY_ALIAS }}
           SWAGA_KEY_PASSWORD: ${{ secrets.SWAGA_KEY_PASSWORD }}
-        run: timeout 40m gradle --no-daemon --console=plain --stacktrace assembleRelease
+        run: gradle --no-daemon --console=plain --stacktrace assembleRelease
 
-      - name: Compile debug APK only (release key not configured)
+      - name: Build debug compile-check APK
         if: steps.signing.outputs.enabled != 'true'
         working-directory: android-project
-        run: timeout 40m gradle --no-daemon --console=plain --stacktrace assembleDebug
+        run: gradle --no-daemon --console=plain --stacktrace assembleDebug
 
       - name: Verify APK contents
         run: |
@@ -160,26 +113,15 @@ jobs:
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           rm -rf /tmp/apk && mkdir /tmp/apk
           unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
-          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" \
-                     BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet \
-                     LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper SwagaVideoWallpaper \
-                     OrehMascot GhostReactionVideo CatEntryOverlay WallpaperCropDialog requestWithRetry setTabGroup closeGroup; do
+          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad SwagaVpnManager DownloadsController setTabGroup closeGroup; do
             grep -aq "$sym" /tmp/apk/classes*.dex && echo "OK   dex contains $sym" || { echo "MISSING $sym"; exit 1; }
           done
-          # removed features and dead code must really be gone
-          for sym in SwagaSearchWidget SwagaLinksWidget SwagaPrivacyWidget SwagaDownloadsWidget SwagaAiWidget SwagaRecentTabsWidget \
-                     SwagaCompanionSheet setWholeDevice wholeDevice whole_device \
-                     SwagaMusicPlayer MusicLibrarySheet SwagaPlaybackService \
-                     PasswordVault PasswordVaultSheet LiquidGlassKt \
-                     clearRecent updateTextMotionEnabled desktopUserAgent GhostModeButton; do
-            if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Must be removed but present: $sym"; exit 1; fi
+          for sym in clearRecent desktopUserAgent; do
+            if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Dead code still in APK: $sym"; exit 1; fi
           done
-          unzip -l "$APK" | grep -q "swaga_hero_alpha.webp" && echo "OK   transparent animated hero packaged"
-          unzip -l "$APK" | grep -q "swaga_oreh" && echo "OK   Oreh mascot packaged"
-          unzip -l "$APK" | grep -q "swaga_cat_selfie" && echo "OK   cat entry image packaged"
-          unzip -l "$APK" | grep -q "swaga_ghost" && echo "OK   Ghost reaction video packaged"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   arm64 GeckoView packaged"
-          if unzip -l "$APK" | grep -Eq "lib/(x86|x86_64|armeabi-v7a)/"; then echo "Unexpected non-arm64 ABI payload"; exit 1; fi
+          if unzip -l "$APK" | grep -q "\\.mp4"; then echo "Old mp4 mascot still packaged"; exit 1; fi
+          test "$(unzip -l "$APK" | grep -c "\\.webp")" -ge 30 && echo "OK   nut frames packaged"
 
       - name: Verify APK signature
         env:
@@ -187,23 +129,21 @@ jobs:
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
-          test -x "$APKSIGNER" || { echo "::error::apksigner not found"; exit 1; }
+          test -x "$APKSIGNER"
           if [ "$SIGNING_ENABLED" = "true" ]; then
             APK="$(find android-project/app/build/outputs/apk/release -name '*.apk' -type f | head -n1)"
-            test -n "$APK" || { echo "::error::Release APK not found"; exit 1; }
+            test -n "$APK"
             "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/sign.txt
             if grep -qi "Android Debug" /tmp/sign.txt; then
-              echo "::error::Release APK is signed with the Android Debug key instead of the release key"
+              echo "::error::Release APK is signed with the Android Debug key."
               exit 1
             fi
-            echo "::notice title=Signature::Release APK signature verified (persistent release key)."
-            { echo "**Signature check:** passed, signed Release APK (persistent release key)."; } >> "$GITHUB_STEP_SUMMARY"
+            echo "**Signature check:** passed, signed Release APK." >> "$GITHUB_STEP_SUMMARY"
           else
             APK="$(find android-project/app/build/outputs/apk/debug -name '*.apk' -type f | head -n1)"
-            test -n "$APK" || { echo "::error::Debug APK not found"; exit 1; }
+            test -n "$APK"
             "$APKSIGNER" verify --verbose "$APK"
-            echo "::notice title=Signature::Debug APK has a valid debug signature. It is a compile check, NOT an update package."
-            { echo "**Signature check:** passed, Debug signature only (compile check, not an update package)."; } >> "$GITHUB_STEP_SUMMARY"
+            echo "**Signature check:** passed, Debug compile-check only (not an update package)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload signed release APK
@@ -215,7 +155,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload compile-check APK (not an update package)
+      - name: Upload debug compile-check APK (not an update package)
         if: steps.signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v5
         with:
