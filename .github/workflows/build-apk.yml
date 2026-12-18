@@ -98,7 +98,14 @@ jobs:
           SWAGA_KEYSTORE_PASSWORD: ${{ secrets.SWAGA_KEYSTORE_PASSWORD }}
           SWAGA_KEY_ALIAS: ${{ secrets.SWAGA_KEY_ALIAS }}
           SWAGA_KEY_PASSWORD: ${{ secrets.SWAGA_KEY_PASSWORD }}
-        run: gradle --no-daemon --console=plain --stacktrace assembleRelease
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --console=plain --stacktrace \
+            -Pandroid.injected.signing.store.file="$SWAGA_KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$SWAGA_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$SWAGA_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$SWAGA_KEY_PASSWORD" \
+            assembleRelease
 
       - name: Build debug compile-check APK
         if: steps.signing.outputs.enabled != 'true'
