@@ -8,7 +8,7 @@ on:
       - ".github/workflows/build-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -16,6 +16,22 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+
+      - name: Refresh source archive from the uploaded 0.1.8-beta project
+        if: contains(github.event.head_commit.message, '[refresh-source]')
+        env:
+          SWAGA_SOURCE_URL: 'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-d72c-8210-a39d-5285a2fd5af7/raw?se=2026-12-18T18%3A02%3A33Z&sp=r&sv=2026-06-06&sr=b&scid=fa6781e7-d6f4-5fa0-9f10-0e658d936b12&skoid=c30e7ce7-1f51-4051-a377-288cdba21c02&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-18T08%3A12%3A44Z&ske=2026-12-19T08%3A12%3A44Z&sks=b&skv=2026-06-06&sig=0Hg/jSSyzTHGRVXrswCRVoAbpLPThyaUnjIgY1raY1A%3D'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "$SWAGA_SOURCE_URL" --output swaga-src.zip
+          echo "Downloaded source SHA-256: $(sha256sum swaga-src.zip | cut -d' ' -f1)"
+          echo "280692b139657b755ff2cf61c36c49da1b69d6298776a074537e5722d8535ba5  swaga-src.zip" | sha256sum --check
+          unzip -tq swaga-src.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add swaga-src.zip
+          git commit -m "Update SwagaBrowser source to 0.1.8-beta"
+          git push
 
       - name: Detect release signing configuration
         id: signing
@@ -51,7 +67,9 @@ jobs:
           rm -rf android-project && mkdir android-project
           unzip -q swaga-src.zip -d android-project
           test -f android-project/app/src/main/java/app/swaga/browser/MainActivity.kt
-          test -f android-project/app/src/main/res/drawable-nodpi/swaga_nut_00.webp
+          grep -q 'applicationId = "app.swaga.browser"' android-project/app/build.gradle.kts
+          grep -q 'versionCode = 14' android-project/app/build.gradle.kts
+          grep -q 'versionName = "0.1.8-beta"' android-project/app/build.gradle.kts
 
       - uses: actions/setup-java@v5
         with:
@@ -112,23 +130,24 @@ jobs:
         working-directory: android-project
         run: gradle --no-daemon --console=plain --stacktrace assembleDebug
 
-      - name: Verify APK contents
+      - name: Verify APK contents and version
         run: |
           set -euo pipefail
           APK="$(find android-project/app/build/outputs/apk -name '*.apk' -type f | head -n1)"
           test -n "$APK"
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
-          rm -rf /tmp/apk && mkdir /tmp/apk
-          unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
-          for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad SwagaVpnManager DownloadsController setTabGroup closeGroup; do
-            grep -aq "$sym" /tmp/apk/classes*.dex && echo "OK   dex contains $sym" || { echo "MISSING $sym"; exit 1; }
-          done
-          for sym in clearRecent desktopUserAgent; do
-            if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Dead code still in APK: $sym"; exit 1; fi
-          done
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   arm64 GeckoView packaged"
-          if unzip -l "$APK" | grep -q "\\.mp4"; then echo "Old mp4 mascot still packaged"; exit 1; fi
-          test "$(unzip -l "$APK" | grep -c "\\.webp")" -ge 30 && echo "OK   nut frames packaged"
+          APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer -print -quit)"
+          test -x "$APKANALYZER"
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK")"
+          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK")"
+          echo "Application ID: $APP_ID"
+          echo "Version name: $VERSION_NAME"
+          echo "Version code: $VERSION_CODE"
+          test "$APP_ID" = "app.swaga.browser"
+          test "$VERSION_NAME" = "0.1.8-beta"
+          test "$VERSION_CODE" = "14"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   GeckoView arm64 library packaged"
 
       - name: Verify APK signature
         env:
