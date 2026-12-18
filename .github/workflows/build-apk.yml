@@ -5,10 +5,9 @@ on:
   push:
     paths:
       - "swaga-src.zip"
-      - ".github/workflows/build-apk.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -16,22 +15,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-
-      - name: Refresh source archive from the uploaded 0.1.8-beta project
-        if: contains(github.event.head_commit.message, '[refresh-source]')
-        env:
-          SWAGA_SOURCE_URL: 'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-d72c-8210-a39d-5285a2fd5af7/raw?se=2026-12-18T18%3A02%3A33Z&sp=r&sv=2026-06-06&sr=b&scid=fa6781e7-d6f4-5fa0-9f10-0e658d936b12&skoid=c30e7ce7-1f51-4051-a377-288cdba21c02&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-18T08%3A12%3A44Z&ske=2026-12-19T08%3A12%3A44Z&sks=b&skv=2026-06-06&sig=0Hg/jSSyzTHGRVXrswCRVoAbpLPThyaUnjIgY1raY1A%3D'
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 "$SWAGA_SOURCE_URL" --output swaga-src.zip
-          echo "Downloaded source SHA-256: $(sha256sum swaga-src.zip | cut -d' ' -f1)"
-          echo "280692b139657b755ff2cf61c36c49da1b69d6298776a074537e5722d8535ba5  swaga-src.zip" | sha256sum --check
-          unzip -tq swaga-src.zip
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add swaga-src.zip
-          git commit -m "Update SwagaBrowser source to 0.1.8-beta"
-          git push
 
       - name: Detect release signing configuration
         id: signing
