@@ -51,8 +51,8 @@ jobs:
           unzip -q swaga-src.zip -d android-project
           test -f android-project/app/src/main/java/app/swaga/browser/MainActivity.kt
           grep -q 'applicationId = "app.swaga.browser"' android-project/app/build.gradle.kts
-          grep -q 'versionCode = 14' android-project/app/build.gradle.kts
-          grep -q 'versionName = "0.1.8-beta"' android-project/app/build.gradle.kts
+          grep -q 'versionCode = 16' android-project/app/build.gradle.kts
+          grep -q 'versionName = "0.1.10-beta"' android-project/app/build.gradle.kts
 
       - uses: actions/setup-java@v5
         with:
@@ -128,8 +128,8 @@ jobs:
           echo "Version name: $VERSION_NAME"
           echo "Version code: $VERSION_CODE"
           test "$APP_ID" = "app.swaga.browser"
-          test "$VERSION_NAME" = "0.1.8-beta"
-          test "$VERSION_CODE" = "14"
+          test "$VERSION_NAME" = "0.1.10-beta"
+          test "$VERSION_CODE" = "16"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   GeckoView arm64 library packaged"
 
       - name: Verify APK signature
