@@ -70,6 +70,17 @@ jobs:
             echo "- Version: `$VERSION_NAME` (`$VERSION_CODE`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Fix wallpaper cleanup application context
+        run: |
+          set -euo pipefail
+          FILE="android-project/app/src/main/java/app/swaga/browser/BrowserViewModel.kt"
+          test -f "$FILE"
+          sed -i 's/WallpaperStore\.prune(app,/WallpaperStore.prune(getApplication<Application>(),/g' "$FILE"
+          if grep -n 'WallpaperStore\.prune(app,' "$FILE"; then
+            echo "::error::Wallpaper cleanup context patch did not apply"
+            exit 1
+          fi
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
