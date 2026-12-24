@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -33,27 +33,42 @@ jobs:
           done
           if [ "${#missing[@]}" -eq 0 ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Build type::All four signing secrets are present. Building signed Release APK."
             echo "### Build type: signed Release APK" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Build type::Missing/blank secrets: ${missing[*]}. Building Debug compile-check APK."
             {
               echo "### Build type: Debug compile-check APK"
-              echo "Missing/blank signing secrets: ${missing[*]}"
-              echo "This Debug APK is not an update package for an installed Release build."
+              echo "Missing signing secrets: ${missing[*]}"
+              echo "Debug APK is not an update package for an installed Release build."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Unpack complete Android project
+      - name: Validate and unpack Android project
+        id: project
         run: |
           set -euo pipefail
-          rm -rf android-project && mkdir android-project
+          test -s swaga-src.zip
+          unzip -tq swaga-src.zip
+          rm -rf android-project
+          mkdir android-project
           unzip -q swaga-src.zip -d android-project
+          test -f android-project/app/build.gradle.kts
+          test -f android-project/app/src/main/AndroidManifest.xml
           test -f android-project/app/src/main/java/app/swaga/browser/MainActivity.kt
-          grep -q 'applicationId = "app.swaga.browser"' android-project/app/build.gradle.kts
-          grep -q 'versionCode = 16' android-project/app/build.gradle.kts
-          grep -q 'versionName = "0.1.10-beta"' android-project/app/build.gradle.kts
+          BUILD_FILE=android-project/app/build.gradle.kts
+          APP_ID="$(sed -nE 's/^[[:space:]]*applicationId[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$BUILD_FILE" | head -n1)"
+          VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$BUILD_FILE" | head -n1)"
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$BUILD_FILE" | head -n1)"
+          test "$APP_ID" = "app.swaga.browser" || { echo "::error::Unexpected applicationId: $APP_ID"; exit 1; }
+          test -n "$VERSION_NAME" || { echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1; }
+          test -n "$VERSION_CODE" || { echo "::error::Could not read versionCode from app/build.gradle.kts"; exit 1; }
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Source version"
+            echo "- Application ID: `$APP_ID`"
+            echo "- Version: `$VERSION_NAME` (`$VERSION_CODE`)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v5
         with:
@@ -74,23 +89,21 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Prepare and validate persistent release signing key
+      - name: Prepare and validate release signing key
         if: steps.signing.outputs.enabled == 'true'
         env:
           SWAGA_KEYSTORE_BASE64: ${{ secrets.SWAGA_KEYSTORE_BASE64 }}
           SWAGA_KEYSTORE_PASSWORD: ${{ secrets.SWAGA_KEYSTORE_PASSWORD }}
           SWAGA_KEY_ALIAS: ${{ secrets.SWAGA_KEY_ALIAS }}
-          SWAGA_KEY_PASSWORD: ${{ secrets.SWAGA_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           KS="$RUNNER_TEMP/swaga-release.jks"
           echo "$SWAGA_KEYSTORE_BASE64" | base64 --decode > "$KS"
           test -s "$KS" || { echo "::error::Keystore decoded to an empty file"; exit 1; }
           keytool -list -keystore "$KS" -storepass "$SWAGA_KEYSTORE_PASSWORD" -alias "$SWAGA_KEY_ALIAS" >/dev/null 2>&1 || {
-            echo "::error::Keystore cannot be opened or alias is missing; check the four signing secrets."
+            echo "::error::Keystore or alias is invalid; check signing secrets."
             exit 1
           }
-          echo "OK   keystore opened and alias found"
 
       - name: Build signed release APK
         if: steps.signing.outputs.enabled == 'true'
@@ -100,60 +113,51 @@ jobs:
           SWAGA_KEYSTORE_PASSWORD: ${{ secrets.SWAGA_KEYSTORE_PASSWORD }}
           SWAGA_KEY_ALIAS: ${{ secrets.SWAGA_KEY_ALIAS }}
           SWAGA_KEY_PASSWORD: ${{ secrets.SWAGA_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --console=plain --stacktrace \
-            -Pandroid.injected.signing.store.file="$SWAGA_KEYSTORE_PATH" \
-            -Pandroid.injected.signing.store.password="$SWAGA_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$SWAGA_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$SWAGA_KEY_PASSWORD" \
-            assembleRelease
+        run: gradle --no-daemon --console=plain --stacktrace assembleRelease
 
       - name: Build debug compile-check APK
         if: steps.signing.outputs.enabled != 'true'
         working-directory: android-project
         run: gradle --no-daemon --console=plain --stacktrace assembleDebug
 
-      - name: Verify APK contents and version
+      - name: Verify APK package, version, ABI and signature
+        env:
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          EXPECTED_VERSION_NAME: ${{ steps.project.outputs.version_name }}
+          EXPECTED_VERSION_CODE: ${{ steps.project.outputs.version_code }}
         run: |
           set -euo pipefail
-          APK="$(find android-project/app/build/outputs/apk -name '*.apk' -type f | head -n1)"
+          if [ "$SIGNING_ENABLED" = "true" ]; then
+            APK="$(find android-project/app/build/outputs/apk/release -name '*.apk' -type f | head -n1)"
+          else
+            APK="$(find android-project/app/build/outputs/apk/debug -name '*.apk' -type f | head -n1)"
+          fi
           test -n "$APK"
-          echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer -print -quit)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
           test -x "$APKANALYZER"
+          test -x "$APKSIGNER"
           APP_ID="$("$APKANALYZER" manifest application-id "$APK")"
           VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK")"
           VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK")"
+          echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           echo "Application ID: $APP_ID"
-          echo "Version name: $VERSION_NAME"
-          echo "Version code: $VERSION_CODE"
+          echo "Version: $VERSION_NAME ($VERSION_CODE)"
           test "$APP_ID" = "app.swaga.browser"
-          test "$VERSION_NAME" = "0.1.10-beta"
-          test "$VERSION_CODE" = "16"
-          unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" && echo "OK   GeckoView arm64 library packaged"
-
-      - name: Verify APK signature
-        env:
-          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
-        run: |
-          set -euo pipefail
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
-          test -x "$APKSIGNER"
+          test "$VERSION_NAME" = "$EXPECTED_VERSION_NAME"
+          test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libxul.so" || {
+            echo "::error::GeckoView arm64 library is missing from APK"; exit 1;
+          }
           if [ "$SIGNING_ENABLED" = "true" ]; then
-            APK="$(find android-project/app/build/outputs/apk/release -name '*.apk' -type f | head -n1)"
-            test -n "$APK"
             "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/sign.txt
             if grep -qi "Android Debug" /tmp/sign.txt; then
-              echo "::error::Release APK is signed with the Android Debug key."
-              exit 1
+              echo "::error::Release APK is signed with the Android Debug key"; exit 1
             fi
-            echo "**Signature check:** passed, signed Release APK." >> "$GITHUB_STEP_SUMMARY"
+            echo "**Verification:** signed Release APK passed package/version/GeckoView/signature checks." >> "$GITHUB_STEP_SUMMARY"
           else
-            APK="$(find android-project/app/build/outputs/apk/debug -name '*.apk' -type f | head -n1)"
-            test -n "$APK"
             "$APKSIGNER" verify --verbose "$APK"
-            echo "**Signature check:** passed, Debug compile-check only (not an update package)." >> "$GITHUB_STEP_SUMMARY"
+            echo "**Verification:** Debug compile-check APK passed package/version/GeckoView/signature checks. It is not an update package." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload signed release APK
@@ -165,7 +169,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload debug compile-check APK (not an update package)
+      - name: Upload debug compile-check APK
         if: steps.signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v6
         with:
