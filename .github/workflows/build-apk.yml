@@ -264,3 +264,5 @@ jobs:
           path: android-project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 3
+
+# Rebuild after Kotlin compatibility fixes.
