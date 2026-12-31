@@ -76,11 +76,14 @@ jobs:
           set -euo pipefail
           # Keep Git metadata, workflow files and the source archive; replace all other
           # tracked root contents with the exact project extracted from swaga-src.zip.
+          STAGE="$RUNNER_TEMP/swaga-project"
+          mkdir -p "$STAGE"
+          cp -a android-project/. "$STAGE/"
           rsync -a --delete \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='swaga-src.zip' \
-            android-project/ ./
+            "$STAGE/" ./
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
