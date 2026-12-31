@@ -198,8 +198,8 @@ class SwagaGeckoTab private constructor(
                     tab.security = app.swaga.browser.ui.PageSecurity(
                         isSecure = securityInfo.isSecure,
                         isException = securityInfo.isException,
-                        issuer = null,
-                        subject = null,
+                        issuer = securityInfo.issuerOrganization?.takeIf { it.isNotBlank() } ?: securityInfo.issuerCommonName,
+                        subject = securityInfo.subjectName?.takeIf { it.isNotBlank() },
                         mixedActive = securityInfo.mixedModeActive == GeckoSession.ProgressDelegate.SecurityInformation.CONTENT_LOADED,
                         mixedPassive = securityInfo.mixedModePassive == GeckoSession.ProgressDelegate.SecurityInformation.CONTENT_LOADED,
                     )
