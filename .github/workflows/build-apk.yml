@@ -8,7 +8,7 @@ on:
       - ".github/workflows/build-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -68,6 +68,28 @@ jobs:
             app/src/main/res/drawable-nodpi/swaga_cat_selfie.webp; do
             test -f "android-project/$f" || { echo "MISSING FILE IN ZIP: $f"; exit 1; }
           done
+
+      - name: Replace repository source tree with the uploaded project
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Keep Git metadata, workflow files and the source archive; replace all other
+          # tracked root contents with the exact project extracted from swaga-src.zip.
+          rsync -a --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='swaga-src.zip' \
+            android-project/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync repository with complete SwagaBrowser source"
+            git push
+          else
+            echo "Repository source tree already matches swaga-src.zip"
+          fi
 
       - name: Guard Ghost Mode privacy invariants in the sources
         run: |
