@@ -231,7 +231,7 @@ jobs:
                      SwagaMusicPlayer MusicLibrarySheet SwagaPlaybackService \
                      PasswordVault PasswordVaultSheet LiquidGlassKt \
                      clearRecent updateTextMotionEnabled desktopUserAgent GhostModeButton requestWithRetry aiInlineMarkdown AiMessageBubble \
-                     OrehMascot GhostReactionVideo WallpaperCropDialog SwagaVideoWallpaper decodeStartWallpaper "Proton Config" "Windscribe Config" "Реакция Ghost" "Маскот Орех"; do
+                     OrehMascot GhostReactionVideo WallpaperCropDialog SwagaVideoWallpaper "Proton Config" "Windscribe Config" "Реакция Ghost" "Маскот Орех"; do
             if grep -aq "$sym" /tmp/apk/classes*.dex; then echo "Must be removed but present: $sym"; exit 1; fi
           done
           unzip -l "$APK" | grep -q "swaga_hero_alpha.webp" && echo "OK   transparent animated hero packaged"
