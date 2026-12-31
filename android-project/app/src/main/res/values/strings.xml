@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">#SWAGA_Browser</string>
+    <string name="swaga_widget_0_label">Swaga • Быстрый поиск</string>
+    <string name="swaga_widget_0_description">Открывает SwagaBrowser для поиска и перехода по адресу.</string>
+    <string name="swaga_widget_1_label">Swaga • Быстрые сайты</string>
+    <string name="swaga_widget_1_description">Ярлыки YouTube, Wikipedia, GitHub и карт.</string>
+    <string name="swaga_widget_2_label">Swaga • Защита</string>
+    <string name="swaga_widget_2_description">Счётчик реально заблокированных трекеров.</string>
+    <string name="swaga_widget_3_label">Swaga • Загрузки</string>
+    <string name="swaga_widget_3_description">Количество файлов, скачанных браузером.</string>
+    <string name="swaga_widget_4_label">Swaga • AI</string>
+    <string name="swaga_widget_4_description">Быстрый запуск чата Swaga AI.</string>
+    <string name="swaga_widget_5_label">Swaga • Недавние вкладки</string>
+    <string name="swaga_widget_5_description">Два последних сохранённых сайта.</string>
+</resources>
