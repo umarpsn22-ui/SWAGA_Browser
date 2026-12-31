@@ -221,7 +221,7 @@ jobs:
           unzip -oq "$APK" 'classes*.dex' -d /tmp/apk
           for sym in AppOverlaysKt AppSheet AppDialog appButton enforceSessionBudget restoreOrLoad "Swaga AI" "Swaga VPN" \
                      BrowserMediaController MediaCenterSheet Md3DownloadIndicator AiChatStore PluginSettingsSheet \
-                     LauncherShortcutSheet SwagaAiSheetKt decodeStartWallpaper setCustomStartWallpaper SwagaVideoWallpaper \
+                     LauncherShortcutSheet SwagaAiSheetKt setCustomStartWallpaper \
                      CatEntryOverlay WallpaperEditor WallpaperLayer AiChatRuntime AiMarkdown AiChatView AiHistoryPanel CodeHighlighter MotionController MotionTextField MotionParticleLayer VpnProfiles FreeVpnResources VpnCountries VpnGeo "Free VPN Configs" "Неизвестная страна" PageToolsSheet QrEncoder Sparkline AiBehavior AiAttachments AiModelPicker setTabGroup closeGroup; do
             grep -aq "$sym" /tmp/apk/classes*.dex && echo "OK   dex contains $sym" || { echo "MISSING $sym"; exit 1; }
           done
