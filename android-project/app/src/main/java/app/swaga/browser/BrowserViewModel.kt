@@ -242,7 +242,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         customWallpaper = null
         prefs.edit().putInt("start_wallpaper_id", startWallpaperId).remove("start_wallpaper_config")
             .remove("start_wallpaper_uri").remove("start_wallpaper_video").apply()
-        WallpaperStore.prune(app, keep = null)
+        WallpaperStore.prune(getApplication<Application>(), keep = null)
     }
 
     private fun loadWallpaper(): WallpaperConfig? {
@@ -293,7 +293,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val draft = wallpaperDraft ?: return
         wallpaperDraft = null
         // A freshly imported original that was never applied is not kept.
-        if (draft.source != customWallpaper?.source) WallpaperStore.prune(app, keep = customWallpaper?.source)
+        if (draft.source != customWallpaper?.source) WallpaperStore.prune(getApplication<Application>(), keep = customWallpaper?.source)
     }
 
     fun applyWallpaper(config: WallpaperConfig) {
@@ -302,7 +302,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         startWallpaperId = if (config.isVideo) 100 else 99
         prefs.edit().putInt("start_wallpaper_id", startWallpaperId).putString("start_wallpaper_config", config.toJson())
             .remove("start_wallpaper_uri").remove("start_wallpaper_video").apply()
-        WallpaperStore.prune(app, keep = config.source)
+        WallpaperStore.prune(getApplication<Application>(), keep = config.source)
     }
     fun setAccent(i: Int) { accentIndex = i; prefs.edit().putInt("accent", i).apply();  }
 
