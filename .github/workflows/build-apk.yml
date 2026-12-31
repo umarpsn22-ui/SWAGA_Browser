@@ -56,6 +56,24 @@ jobs:
           set -euo pipefail
           rm -rf android-project && mkdir android-project
           unzip -q swaga-src.zip -d android-project
+          # Apply compiler compatibility fixes to the extracted source before syncing/building.
+          python3 - <<'PY'
+          from pathlib import Path
+          vm = Path("android-project/app/src/main/java/app/swaga/browser/BrowserViewModel.kt")
+          src = vm.read_text(encoding="utf-8")
+          src = src.replace("WallpaperStore.prune(app,", "WallpaperStore.prune(getApplication<Application>(),")
+          vm.write_text(src, encoding="utf-8")
+          wv = Path("android-project/app/src/main/java/app/swaga/browser/engine/SwagaWebView.kt")
+          src = wv.read_text(encoding="utf-8")
+          src = src.replace(
+              "issuer = securityInfo.issuerOrganization?.takeIf { it.isNotBlank() } ?: securityInfo.issuerCommonName,\n                        subject = securityInfo.subjectName?.takeIf { it.isNotBlank() },",
+              "issuer = null,\n                        subject = null,"
+          )
+          wv.write_text(src, encoding="utf-8")
+          assert "WallpaperStore.prune(app," not in vm.read_text(encoding="utf-8")
+          assert "issuerOrganization" not in wv.read_text(encoding="utf-8")
+          print("Applied BrowserViewModel and GeckoView compatibility fixes.")
+          PY
           for f in \
             app/src/main/java/app/swaga/browser/MainActivity.kt \
             app/src/main/java/app/swaga/browser/ai/SwagaAiSheet.kt \
